@@ -28,27 +28,27 @@ export default function WaterHint() {
     rotate.set(Math.sin(s * 0.42 + 1) * 3.5 + Math.sin(s * 0.77) * 1.5)
   })
 
-  return (
-    <div
-      ref={wrapRef}
-      aria-hidden="true"
-      className="pointer-events-none hidden md:block md:absolute md:top-[42%] md:left-[73%] z-0 md:-translate-x-1/2 md:-translate-y-1/2"
-    >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.6 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ delay: 1.8, type: 'spring', stiffness: 220, damping: 16 }}
-      >
-        <motion.div
-          style={{ x, y, rotate }}
-          className="flex items-center gap-2.5 rounded-[20px] bg-white px-5 py-3 text-base font-semibold whitespace-nowrap text-black shadow-[0_12px_32px_rgba(6,43,58,0.35)] md:text-lg"
-        >
-          <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-[#0b6e99]" fill="currentColor">
-            <path d="M12 2.5c3.600 4.200 6.500 7.600 6.500 11.100a6.500 6.500 0 0 1-13 0C5.500 10.100 8.400 6.700 12 2.500Z" />
-          </svg>
-          Tocá el agua
-        </motion.div>
-      </motion.div>
-    </div>
-  )
+  // return (
+  //   <div
+  //     ref={wrapRef}
+  //     aria-hidden="true"
+  //     className="pointer-events-none hidden md:block md:absolute md:top-[42%] md:left-[73%] z-0 md:-translate-x-1/2 md:-translate-y-1/2"
+  //   >
+  //     <motion.div
+  //       initial={{ opacity: 0, scale: 0.6 }}
+  //       animate={{ opacity: 1, scale: 1 }}
+  //       transition={{ delay: 1.8, type: 'spring', stiffness: 220, damping: 16 }}
+  //     >
+  //       <motion.div
+  //         style={{ x, y, rotate }}
+  //         className="flex items-center gap-2.5 rounded-[20px] bg-white px-5 py-3 text-base font-semibold whitespace-nowrap text-black shadow-[0_12px_32px_rgba(6,43,58,0.35)] md:text-lg"
+  //       >
+  //         <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-[#0b6e99]" fill="currentColor">
+  //           <path d="M12 2.5c3.600 4.200 6.500 7.600 6.500 11.100a6.500 6.500 0 0 1-13 0C5.500 10.100 8.400 6.700 12 2.500Z" />
+  //         </svg>
+  //         Toc el agua
+  //       </motion.div>
+  //     </motion.div>
+  //   </div>
+  // )
 }

@@ -20,7 +20,9 @@ const RIP_COUNT = 10 // ondas simultáneas (cada una usa un vec4 en el shader)
 const MAIN_SLOTS = 3 // las primeras son para clics; el resto para gotas que caen
 const RIP_LIFE = 4.5 // segundos que dura una onda
 const GRAVITY = 1500 // px/s², para las gotas
-const REFRACTION = 0.0007
+const REFRACTION = 0.00085 // cuánto deforman las ondas la luz del fondo (era 0.0007)
+const WAVE_DECAY = 0.95 // qué tan rápido se apagan las ondas; más bajo = duran más (era 1.1)
+const NORMAL_K = 0.0125 // brillo/sombra de las pendientes de las ondas (era 0.0105)
 
 const VERT = `
 attribute vec2 aPos;
@@ -68,7 +70,7 @@ void main() {
     float env = exp(-(x * x) / (ww * ww));
     float s = sin(x * 70.0);
     float cs = cos(x * 70.0);
-    float fade = rp.w * exp(-age * 1.1) / (1.0 + r * 5.0);
+    float fade = rp.w * exp(-age * ${WAVE_DECAY}) / (1.0 + r * 5.0);
     float dh = (70.0 * cs * env - s * env * 2.0 * x / (ww * ww)) * fade;
     grad += dh * (d / r);
 
@@ -99,7 +101,7 @@ void main() {
   vec3 col = base + k * vec3(95.0, 245.0, 235.0) / 255.0;
 
   // luz sobre la superficie: pendientes iluminadas u oscuras, reflejo especular, espuma y destello
-  vec3 nrm = normalize(vec3(-grad * 0.0105, 1.0));
+  vec3 nrm = normalize(vec3(-grad * ${NORMAL_K}, 1.0));
   vec3 L = normalize(vec3(-0.35, -0.45, 0.82));
   vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
   float spec = max(pow(max(dot(nrm, H), 0.0), 80.0) - pow(H.z, 80.0), 0.0);
@@ -234,7 +236,7 @@ function sampleWaves(rip, time, qx, qy, aspect) {
     const env = Math.exp(-(x * x) / (ww * ww))
     const s = Math.sin(x * 70)
     const cs = Math.cos(x * 70)
-    const fade = (amp * Math.exp(-age * 1.1)) / (1 + r * 5)
+    const fade = (amp * Math.exp(-age * WAVE_DECAY)) / (1 + r * 5)
     const dh = (70 * cs * env - (s * env * 2 * x) / (ww * ww)) * fade
     gx += (dh * dx) / r
     gy += (dh * dy) / r
@@ -330,8 +332,8 @@ function createCPU(canvas, small) {
           let b2 = bb + k * 235
 
           if (splashing) {
-            const nx = -gx * 0.0105
-            const ny = -gy * 0.0105
+            const nx = -gx * NORMAL_K
+            const ny = -gy * NORMAL_K
             const nDotH = (-0.184 * nx - 0.236 * ny + 0.955) / Math.sqrt(nx * nx + ny * ny + 1)
             const spec = Math.max(Math.pow(Math.max(nDotH, 0), 80) - SPEC_BASE, 0)
             const shade = Math.max(-0.6, Math.min(0.6, (-0.35 * gx - 0.45 * gy) * 0.0045))
@@ -481,6 +483,12 @@ export default function CausticsCanvas({ className = '' }) {
 
     const splashAt = (px, py, rect) => {
       addRipple(px / rect.width, py / rect.height, 1, true)
+      // avisa a los juguetes (HeroToys) para que se muevan cuando la onda les llegue
+      window.dispatchEvent(
+        new CustomEvent('water-splash', {
+          detail: { x: rect.left + px, y: rect.top + py, h: rect.height, w: rect.width, amp: 1 },
+        }),
+      )
       if (!dctx) return
       const sc = Math.min(1.2, Math.max(0.75, rect.width / 1200)) // en pantallas chicas, gotas más chicas
       const push = (o) => drops.push({ x: px, y: py, vx: 0, vy: 0, vz: 0, r: 3, z: 0, age: 0, jet: false, ...o })

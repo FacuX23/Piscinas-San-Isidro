@@ -19,7 +19,7 @@ export default function App() {
     <>
       <SmoothScroll />
       <Nav />
-      <main className="flex flex-col gap-3 p-3">
+      <main className="flex flex-col gap-4 p-3">
         <Hero />
         <Marquee items={MARQUEE_ITEMS} />
         <About />

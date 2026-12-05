@@ -1,4 +1,5 @@
-import { motion, useReducedMotion } from 'motion/react'
+import { useEffect, useRef } from 'react'
+import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
 import aro from '../data/juguete_aro.webp'
 import pelota from '../data/juguete_pelota.webp'
 import pistola from '../data/juguete_pistola.webp'
@@ -261,11 +262,73 @@ function GunMeniscusLine() {
   )
 }
 
-export default function HeroToys() {
+// Cuánto se mueve cada juguete cuando le llega una onda (1 = normal, más alto = más liviano)
+const KICK = { aro: 1, pelota: 1.3, pistola: 0.8 }
+
+// Velocidad de la onda en el shader: 0.36 alturas de hero por segundo, y se apaga con WAVE_DECAY
+const WAVE_SPEED = 0.36
+const WAVE_DECAY = 0.95
+
+// Envuelve un juguete y lo hace moverse cuando una onda del agua llega hasta él.
+// CausticsCanvas avisa cada splash con el evento "water-splash" (posición del clic en pantalla).
+// Se calcula cuándo llega la onda (distancia / velocidad) y qué tan fuerte llega (se debilita con la distancia).
+// Si hacés clic justo encima del juguete, se sacude fuerte; si cae lejos, apenas se mece.
+function KickWrap({ mass = 1, children }) {
+  const ref = useRef(null)
+  const reduce = useReducedMotion()
+  const x = useMotionValue(0)
+  const y = useMotionValue(0)
+  const rotate = useMotionValue(0)
+
+  useEffect(() => {
+    if (reduce) return
+    const timers = []
+    const anims = []
+    const onSplash = (e) => {
+      const el = ref.current
+      if (!el) return
+      const { x: sx, y: sy, h, w, amp = 1 } = e.detail
+      const r = el.getBoundingClientRect()
+      const dx = r.left + r.width / 2 - sx
+      const dy = r.top + r.height / 2 - sy
+      const dist = Math.hypot(dx, dy)
+      const delay = dist / (WAVE_SPEED * h) // segundos hasta que la onda llega
+      const strength = (amp * Math.exp(-delay * WAVE_DECAY)) / (1 + (dist / h) * 5)
+      if (strength < 0.06) return
+      const scale = Math.min(1, Math.max(0.5, w / 1500)) * mass // en pantallas chicas se mueve menos
+      const nx = dist > 1 ? dx / dist : 0
+      const ny = dist > 1 ? dy / dist : -1
+      timers.push(
+        setTimeout(() => {
+          // la onda lo empuja hacia afuera, lo levanta un poco y lo hace cabecear; después vuelve oscilando
+          x.set(nx * strength * 16 * scale)
+          y.set((ny * 8 - 7) * strength * scale)
+          rotate.set((nx >= 0 ? 1 : -1) * strength * 9 * scale)
+          const spring = { type: 'spring', stiffness: 55, damping: 4.2 }
+          anims.push(animate(x, 0, spring), animate(y, 0, spring), animate(rotate, 0, { ...spring, stiffness: 42, damping: 3.4 }))
+        }, delay * 1000),
+      )
+    }
+    window.addEventListener('water-splash', onSplash)
+    return () => {
+      window.removeEventListener('water-splash', onSplash)
+      timers.forEach(clearTimeout)
+      anims.forEach((a) => a.stop())
+    }
+  }, [reduce, mass, x, y, rotate])
+
+  return (
+    <motion.div ref={ref} style={{ x, y, rotate }} className="size-full">
+      {children}
+    </motion.div>
+  )
+}
+
+export default function HeroToys({ style }) {
   const reduce = useReducedMotion()
 
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-[5] overflow-hidden">
+    <motion.div aria-hidden="true" style={style} className="will-change-transform pointer-events-none absolute inset-0 -z-[5]">
       <SharedWaterDefs />
       {TOYS.map((t) => {
         const Pocket = t.Pocket
@@ -275,98 +338,100 @@ export default function HeroToys() {
 
         return (
           <div key={t.key} className={`absolute ${t.pos}`} style={{ aspectRatio: t.ratio }}>
-            <motion.div
-              className="relative size-full"
-              initial={{ opacity: 0, scale: 0.7, y: -30 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ delay: t.enter, type: 'spring', stiffness: 120, damping: 14 }}
-            >
-              {/* 1. Sombra proyectada profunda dentro del agua con parallax */}
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{ transform: `translate(${t.deepShadow.x}, ${t.deepShadow.y})` }}
-              >
-                <motion.img
-                  src={t.src}
-                  alt=""
-                  draggable="false"
-                  decoding="async"
-                  className={`size-full object-contain select-none brightness-0 ${t.deepShadow.blur}`}
-                  initial={{ opacity: t.deepShadow.opacity, scale: t.deepShadow.scale }}
-                  animate={
-                    reduce
-                      ? undefined
-                      : {
-                          y: [0, -t.float.y * 0.35, 0],
-                          scale: [t.deepShadow.scale, t.deepShadow.scale * 0.965, t.deepShadow.scale],
-                          opacity: [t.deepShadow.opacity, t.deepShadow.opacity * 0.82, t.deepShadow.opacity],
-                          rotate: [-t.float.rotate * 0.6, t.float.rotate * 0.6, -t.float.rotate * 0.6],
-                        }
-                  }
-                  transition={floatTrans}
-                />
-              </div>
-
-              {/* 2. Contenedor que sube y baja con el agua */}
+            <KickWrap mass={KICK[t.key]}>
               <motion.div
                 className="relative size-full"
-                animate={
-                  reduce
-                    ? undefined
-                    : t.rotateIndependent
-                      ? { y: [0, -t.float.y, 0] }
-                      : { y: [0, -t.float.y, 0], rotate: [-t.float.rotate, t.float.rotate, -t.float.rotate] }
-                }
-                transition={floatTrans}
+                initial={{ opacity: 0, scale: 0.7, y: -30 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ delay: t.enter, type: 'spring', stiffness: 120, damping: 14 }}
               >
-                {/* Depresión oscura y cresta muy suave detrás del objeto */}
-                <Pocket />
-
-                {/* Reflejo / continuación sumergida del propio objeto (sus colores oscurecidos y difusos bajo el agua) */}
+                {/* 1. Sombra proyectada profunda dentro del agua con parallax */}
                 <div
-                  className="pointer-events-none absolute inset-0 size-full"
-                  style={{ WebkitMaskImage: REFLECTION_FADE_MASK, maskImage: REFLECTION_FADE_MASK }}
+                  className="pointer-events-none absolute inset-0"
+                  style={{ transform: `translate(${t.deepShadow.x}, ${t.deepShadow.y})` }}
                 >
                   <motion.img
                     src={t.src}
                     alt=""
                     draggable="false"
                     decoding="async"
-                    className={`size-full object-contain select-none ${t.reflectionClass}`}
-                    animate={t.rotateIndependent ? rotAnim : undefined}
-                    transition={t.rotateIndependent ? floatTrans : undefined}
+                    className={`size-full object-contain select-none brightness-0 ${t.deepShadow.blur}`}
+                    initial={{ opacity: t.deepShadow.opacity, scale: t.deepShadow.scale }}
+                    animate={
+                      reduce
+                        ? undefined
+                        : {
+                            y: [0, -t.float.y * 0.35, 0],
+                            scale: [t.deepShadow.scale, t.deepShadow.scale * 0.965, t.deepShadow.scale],
+                            opacity: [t.deepShadow.opacity, t.deepShadow.opacity * 0.82, t.deepShadow.opacity],
+                            rotate: [-t.float.rotate * 0.6, t.float.rotate * 0.6, -t.float.rotate * 0.6],
+                          }
+                    }
+                    transition={floatTrans}
                   />
                 </div>
 
-                {/* Parte emergida recortada suavemente arriba del reflejo sumergido */}
-                {t.svgMasked ? (
-                  <svg viewBox="0 0 1000 630" aria-hidden="true" className="relative size-full select-none">
-                    <image href={t.src} x="0" y="0" width="1000" height="630" mask="url(#gun-waterline-mask)" />
-                  </svg>
-                ) : (
+                {/* 2. Contenedor que sube y baja con el agua */}
+                <motion.div
+                  className="relative size-full"
+                  animate={
+                    reduce
+                      ? undefined
+                      : t.rotateIndependent
+                        ? { y: [0, -t.float.y, 0] }
+                        : { y: [0, -t.float.y, 0], rotate: [-t.float.rotate, t.float.rotate, -t.float.rotate] }
+                  }
+                  transition={floatTrans}
+                >
+                  {/* Depresión oscura y cresta muy suave detrás del objeto */}
+                  <Pocket />
+
+                  {/* Reflejo / continuación sumergida del propio objeto (sus colores oscurecidos y difusos bajo el agua) */}
                   <div
-                    className="relative size-full"
-                    style={t.mask ? { WebkitMaskImage: t.mask, maskImage: t.mask } : undefined}
+                    className="pointer-events-none absolute inset-0 size-full"
+                    style={{ WebkitMaskImage: REFLECTION_FADE_MASK, maskImage: REFLECTION_FADE_MASK }}
                   >
                     <motion.img
                       src={t.src}
                       alt=""
                       draggable="false"
                       decoding="async"
-                      className="size-full object-contain select-none"
+                      className={`size-full object-contain select-none ${t.reflectionClass}`}
                       animate={t.rotateIndependent ? rotAnim : undefined}
                       transition={t.rotateIndependent ? floatTrans : undefined}
                     />
                   </div>
-                )}
 
-                {/* Filito de menisco muy sutil y difuminado justo en la unión entre el objeto seco y su reflejo */}
-                {MeniscusOverlay && <MeniscusOverlay />}
+                  {/* Parte emergida recortada suavemente arriba del reflejo sumergido */}
+                  {t.svgMasked ? (
+                    <svg viewBox="0 0 1000 630" aria-hidden="true" className="relative size-full select-none">
+                      <image href={t.src} x="0" y="0" width="1000" height="630" mask="url(#gun-waterline-mask)" />
+                    </svg>
+                  ) : (
+                    <div
+                      className="relative size-full"
+                      style={t.mask ? { WebkitMaskImage: t.mask, maskImage: t.mask } : undefined}
+                    >
+                      <motion.img
+                        src={t.src}
+                        alt=""
+                        draggable="false"
+                        decoding="async"
+                        className="size-full object-contain select-none"
+                        animate={t.rotateIndependent ? rotAnim : undefined}
+                        transition={t.rotateIndependent ? floatTrans : undefined}
+                      />
+                    </div>
+                  )}
+
+                  {/* Filito de menisco muy sutil y difuminado justo en la unión entre el objeto seco y su reflejo */}
+                  {MeniscusOverlay && <MeniscusOverlay />}
+                </motion.div>
               </motion.div>
-            </motion.div>
+            </KickWrap>
           </div>
         )
       })}
-    </div>
+    </motion.div>
   )
 }

@@ -22,7 +22,7 @@ export default function Hero() {
       className="relative isolate flex min-h-[calc(100svh-0.5rem)] flex-col justify-end overflow-clip rounded-panel bg-profunda text-espuma "
     >
       <CausticsCanvas className="absolute inset-0 -z-20 h-full w-full" />
-      <HeroToys />
+      <HeroToys style={{ y, opacity }} />
       <WaterHint />
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-profunda/85 via-profunda/10 to-profunda/35" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-profunda/45 to-transparent" />
